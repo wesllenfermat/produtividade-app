@@ -19,17 +19,30 @@ export function useNotifications() {
     return result === 'granted'
   }, [supported])
 
-  // Lê Notification.permission diretamente (evita stale closure do state)
+  // Lê Notification.permission diretamente (evita stale closure do state).
+  // No iPhone (e no Android) `new Notification()` não funciona: é preciso
+  // usar o service worker. Por isso tentamos ele primeiro.
   const notify = useCallback(
-    (title: string, options?: NotificationOptions) => {
+    async (title: string, options?: NotificationOptions) => {
       if (!supported || Notification.permission !== 'granted') return
-      const n = new Notification(title, {
-        icon: '/icon.svg',
-        badge: '/icon.svg',
+      const opts: NotificationOptions = {
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
         ...options,
-      })
-      setTimeout(() => n.close(), 6000)
-      return n
+      }
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration()
+          if (reg) {
+            await reg.showNotification(title, opts)
+            return
+          }
+        }
+        const n = new Notification(title, opts)
+        setTimeout(() => n.close(), 6000)
+      } catch (err) {
+        console.warn('Falha ao exibir notificação', err)
+      }
     },
     [supported],
   )
